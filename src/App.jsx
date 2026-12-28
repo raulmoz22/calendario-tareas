@@ -72,6 +72,36 @@ function useNow(intervalMs = 30_000) {
   return now
 }
 
+/**
+ * Zona realmente visible de la pantalla. En iOS el teclado se dibuja encima
+ * sin encoger la página, así que usamos visualViewport para colocar la hoja
+ * justo por encima del teclado.
+ */
+function useVisualViewport() {
+  const read = () => {
+    const vv = window.visualViewport
+    if (!vv) return { top: 0, height: window.innerHeight, keyboard: false }
+    return {
+      top: vv.offsetTop,
+      height: vv.height,
+      keyboard: window.innerHeight - vv.height > 120,
+    }
+  }
+  const [state, setState] = useState(read)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const update = () => setState(read())
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [])
+  return state
+}
+
 // ---------- componentes ----------
 export default function App() {
   const now = useNow()
@@ -286,6 +316,17 @@ function TaskSheet({ initial, now, onSave, onDelete, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const viewport = useVisualViewport()
+
+  // bloquea el scroll de la página de fondo mientras la hoja está abierta
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [])
+
   const submit = (e) => {
     e.preventDefault()
     if (!title.trim()) return
@@ -302,7 +343,11 @@ function TaskSheet({ initial, now, onSave, onDelete, onClose }) {
   }
 
   return (
-    <div className="backdrop" onClick={onClose}>
+    <div
+      className={`backdrop${viewport.keyboard ? ' keyboard' : ''}`}
+      style={{ top: viewport.top, height: viewport.height }}
+      onClick={onClose}
+    >
       <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="grabber" />
         <div className="sheet-head">
