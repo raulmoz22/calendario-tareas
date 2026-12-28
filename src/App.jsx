@@ -177,8 +177,14 @@ export default function App() {
   const dayTasks = byDate[selected] || []
   const selDate = fromKey(selected)
 
+  const viewport = useVisualViewport()
+  // iOS desplaza toda la vista al abrir el teclado (offsetTop); movemos el fondo
+  // la misma cantidad en sentido contrario para que se quede quieto.
+  const pageStyle = editing && viewport.top ? { transform: `translateY(${viewport.top}px)` } : undefined
+
   return (
-    <div className="app">
+    <>
+    <div className="app" style={pageStyle}>
       <header className="top">
         <div>
           <p className="eyebrow">{view.year}</p>
@@ -251,13 +257,14 @@ export default function App() {
           </ul>
         )}
       </section>
+    </div>
 
       <button className="fab" onClick={() => setEditing({ date: selected })} aria-label="Nueva tarea">+</button>
 
       {editing && (
-        <TaskSheet initial={editing} now={now} onSave={saveTask} onDelete={deleteTask} onClose={() => setEditing(null)} />
+        <TaskSheet initial={editing} now={now} viewport={viewport} onSave={saveTask} onDelete={deleteTask} onClose={() => setEditing(null)} />
       )}
-    </div>
+    </>
   )
 }
 
@@ -299,7 +306,7 @@ function TaskRow({ task, status, onToggle, onOpen }) {
   )
 }
 
-function TaskSheet({ initial, now, onSave, onDelete, onClose }) {
+function TaskSheet({ initial, now, viewport, onSave, onDelete, onClose }) {
   const isNew = !initial.id
   const [title, setTitle] = useState(initial.title || '')
   const [date, setDate] = useState(initial.date)
@@ -316,14 +323,16 @@ function TaskSheet({ initial, now, onSave, onDelete, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const viewport = useVisualViewport()
-
-  // bloquea el scroll de la página de fondo mientras la hoja está abierta
+  // congela la página de fondo: iOS ignora overflow:hidden, así que fijamos el body
+  // en su posición actual y la restauramos al cerrar
   useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const y = window.scrollY
+    const b = document.body.style
+    const prev = { position: b.position, top: b.top, left: b.left, right: b.right, overflow: b.overflow }
+    Object.assign(b, { position: 'fixed', top: `-${y}px`, left: '0', right: '0', overflow: 'hidden' })
     return () => {
-      document.body.style.overflow = prev
+      Object.assign(b, prev)
+      window.scrollTo(0, y)
     }
   }, [])
 
